@@ -150,10 +150,10 @@ class GlobalModel_CICIDS(GlobalModel):
         encoded = Dense(256, activation='relu', kernel_initializer='he_uniform')(input_img)
         encoded = Dropout(0.1)(encoded)
         
-        encoded = Dense(128, activation='relu', kernel_regularizer=regularizers.l1(1e-5))(encoded)
+        encoded = Dense(128, activation='relu', kernel_regularizer=regularizers.l2(1e-6))(encoded)
         encoded = Dropout(0.1)(encoded)
         
-        encoded = Dense(64, activation='relu', kernel_regularizer=regularizers.l1(1e-5))(encoded)
+        encoded = Dense(64, activation='relu', kernel_regularizer=regularizers.l2(1e-6))(encoded)
         encoded = Dropout(0.1)(encoded)
         
         # Bottleneck
