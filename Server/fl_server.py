@@ -56,6 +56,7 @@ import re
 import requests
 import time
 import threading
+from tensorflow.keras import regularizers
 
 MOBIUS_URL = "http://mobius:7579"
 HEADERS = {
@@ -143,27 +144,34 @@ class GlobalModel_CICIDS(GlobalModel):
         super(GlobalModel_CICIDS, self).__init__()
 
     def build_model(self):
-        input_img = Input(shape=(78,))
+        input_img = Input(shape=(43,))
         
         # Encoder
-        encoded = Dense(128, activation='relu', kernel_initializer='he_uniform')(input_img)
-        encoded = Dropout(0.2)(encoded)
+        encoded = Dense(256, activation='relu', kernel_initializer='he_uniform')(input_img)
+        encoded = Dropout(0.1)(encoded)
         
-        encoded = Dense(64, activation='relu')(encoded)
-        encoded = Dropout(0.2)(encoded)
+        encoded = Dense(128, activation='relu', kernel_regularizer=regularizers.l1(1e-5))(encoded)
+        encoded = Dropout(0.1)(encoded)
+        
+        encoded = Dense(64, activation='relu', kernel_regularizer=regularizers.l1(1e-5))(encoded)
+        encoded = Dropout(0.1)(encoded)
         
         # Bottleneck
         bottleneck = Dense(32, activation='relu', name='bottleneck')(encoded)
         
         # Decoder
+        
         decoded = Dense(64, activation='relu')(bottleneck)
-        decoded = Dropout(0.2)(decoded)
+        decoded = Dropout(0.1)(decoded)
         
         decoded = Dense(128, activation='relu')(decoded)
-        decoded = Dropout(0.2)(decoded)
+        decoded = Dropout(0.1)(decoded)
+        
+        decoded = Dense(256, activation='relu')(decoded)
+        decoded = Dropout(0.1)(decoded)
         
         # Output
-        output = Dense(78, activation='sigmoid')(decoded)
+        output = Dense(43, activation='sigmoid')(decoded)
         
         # Model
         model = Model(inputs=input_img, outputs=output)
@@ -179,6 +187,7 @@ class GlobalModel_CICIDS(GlobalModel):
         return model
 
 class FLServer(object):
+    
     MIN_NUM_WORKERS = 2#最少节点数量设置
     MAx_NUM_ROUNDS = 50#设定联邦循环次数
     NUM_CLIENTS_CONTACTED_PER_ROUND = 2#设置节点数量，作用，多少比例的掉队。

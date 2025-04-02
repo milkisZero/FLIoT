@@ -1,102 +1,116 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-
 import numpy as np
 import pandas as pd
+import warnings
 from sklearn.preprocessing import MinMaxScaler
 
+# 설정 직접 포함
+INTERNAL_NETWORK_IPs = [
+    '192.168.10.50', '192.168.10.51', '192.168.10.19', '192.168.10.17', '192.168.10.16',
+    '192.168.10.12', '192.168.10.9', '192.168.10.5', '192.168.10.8', '192.168.10.14',
+    '192.168.10.15', '192.168.10.25'
+]
+
+PUBLIC_FACING_IPs = ['205.174.165.68', '205.174.165.66']
+
+COL_TO_ONEHOT = ["Protocol"]
+
+COL_TO_NORM = [
+    "Destination Port", "Flow Duration", "Total Fwd Packets", "Total Backward Packets",
+    "Total Length of Fwd Packets", "Total Length of Bwd Packets", "Fwd Packet Length Mean",
+    "Fwd Packet Length Std", "Fwd IAT Mean", "Fwd IAT Std", "Flow IAT Max", "Flow IAT Min",
+    "Bwd IAT Mean", "Bwd IAT Std", "Packet Length Mean", "Packet Length Std",
+    "FIN Flag Count", "SYN Flag Count", "RST Flag Count", "PSH Flag Count", "ACK Flag Count",
+    "URG Flag Count", "CWE Flag Count", "ECE Flag Count", "Average Packet Size",
+    "Avg Fwd Segment Size", "Subflow Fwd Packets", "Subflow Fwd Bytes",
+    "Init_Win_bytes_forward", "min_seg_size_forward", "Active Mean", "Active Std",
+    "Active Max", "Active Min"
+]
+
+COL_FOR_SCORING = ["Label"]
+
+COL_TO_USE = COL_TO_ONEHOT + COL_TO_NORM + COL_FOR_SCORING
+
+LABEL_MAPPING = {
+    'BENIGN': False, 'Bot': True, 'DDoS': True, 'DoS GoldenEye': True, 'DoS Hulk': True,
+    'DoS Slowhttptest': True, 'DoS slowloris': True, 'FTP-Patator': True, 'Heartbleed': True,
+    'Infiltration': True, 'PortScan': True, 'SSH-Patator': True,
+    "Web Attack - Brute Force": True, "Web Attack - Sql Injection": True,
+    "Web Attack - XSS": True
+}
+
+NORM_METHOD = MinMaxScaler()
 
 def gen_train_valid_data(benign_only=False):
-    # Read the client_1 train and test files.
-    training_df = pd.read_csv("CICIDS_Splitted/client_train.csv")
-    testing_df = pd.read_csv("CICIDS_Splitted/client_test.csv")
+    training_df = pd.read_csv("CICIDS_Splitted/client_train.csv", encoding='utf-8', na_values='Infinity')
+    testing_df = pd.read_csv("CICIDS_Splitted/client_test.csv", encoding='utf-8', na_values='Infinity')
 
-    # Strip whitespace from column names to ensure consistency.
     training_df.columns = training_df.columns.str.strip()
     testing_df.columns = testing_df.columns.str.strip()
 
-    # The union of numerical features across all files.
-    numerical_features = [
-        'ACK Flag Count', 'Active Max', 'Active Min', 'Active Std', 'Average Packet Size',
-        'Avg Bwd Segment Size', 'Avg Fwd Segment Size', 'Bwd Avg Bytes/Bulk', 'Bwd Avg Packets/Bulk',
-        'Bwd Header Length', 'Bwd IAT Max', 'Bwd IAT Mean', 'Bwd IAT Min', 'Bwd IAT Std',
-        'Bwd PSH Flags', 'Bwd Packet Length Mean', 'Bwd Packet Length Min', 'Bwd Packet Length Std',
-        'Bwd Packets/s', 'Bwd URG Flags', 'CWE Flag Count', 'Destination Port', 'Down/Up Ratio',
-        'ECE Flag Count', 'Flow Duration', 'Flow IAT Max', 'Flow IAT Mean', 'Flow IAT Min',
-        'Flow IAT Std', 'Flow Packets/s', 'Fwd Avg Bulk Rate', 'Fwd Avg Packets/Bulk', 'Fwd Header Length',
-        'Fwd Header Length.1', 'Fwd IAT Max', 'Fwd IAT Mean', 'Fwd IAT Min', 'Fwd IAT Std',
-        'Fwd Packet Length Max', 'Fwd Packet Length Mean', 'Fwd Packet Length Min', 'Fwd Packet Length Std',
-        'Fwd URG Flags', 'Idle Max', 'Idle Min', 'Idle Std', 'Init_Win_bytes_backward', 'Max Packet Length',
-        'Min Packet Length', 'PSH Flag Count', 'Packet Length Mean', 'Packet Length Std',
-        'Packet Length Variance', 'RST Flag Count', 'SYN Flag Count', 'Subflow Bwd Bytes',
-        'Subflow Bwd Packets', 'Subflow Fwd Bytes', 'Total Backward Packets', 'Total Fwd Packets',
-        'Total Length of Bwd Packets', 'URG Flag Count', 'act_data_pkt_fwd', 'min_seg_size_forward',
-        'Active Mean', 'Bwd Avg Bulk Rate', 'Bwd IAT Total', 'Bwd Packet Length Max', 'FIN Flag Count',
-        'Flow Bytes/s', 'Fwd Avg Bytes/Bulk', 'Fwd IAT Total', 'Fwd PSH Flags', 'Fwd Packets/s',
-        'Idle Mean', 'Init_Win_bytes_forward', 'Subflow Fwd Packets', 'Total Length of Fwd Packets'
-    ]
+    if "Label" not in training_df.columns or "Label" not in testing_df.columns:
+        raise ValueError("Missing 'Label' column in training or testing dataset.")
 
-    # Ensure the label column ("Label") is kept.
-    if "Label" not in training_df.columns:
-        raise ValueError("The training CSV file does not have a 'Label' column.")
-    if "Label" not in testing_df.columns:
-        raise ValueError("The testing CSV file does not have a 'Label' column.")
+    use_cols = [col for col in COL_TO_USE if col in training_df.columns]
+    ip_cols = [col for col in ["Source IP", "Destination IP"] if col in training_df.columns]
+    training_df = training_df[use_cols + ip_cols]
+    testing_df = testing_df[use_cols + ip_cols]
 
-    # Keep only the numerical features (if they exist) plus the "Label" column.
-    train_cols = [col for col in numerical_features if col in training_df.columns]
-    test_cols = [col for col in numerical_features if col in testing_df.columns]
-
-    # It is assumed that both train and test contain the same numerical features.
-    training_df = training_df[train_cols + ["Label"]]
-    testing_df = testing_df[test_cols + ["Label"]]
-
-    # Define a function to transform labels.
-    # We will create a new column "Class": if Label equals "BENIGN" (case insensitive) then Class = "BENIGN",
-    # otherwise, Class = "Attack".
-    def label_transform(row):
-        return "BENIGN" if str(row["Label"]).strip().upper() == "BENIGN" else "Attack"
-
-    # Apply the transformation.
-    training_df["Class"] = training_df.apply(label_transform, axis=1)
-    testing_df["Class"] = testing_df.apply(label_transform, axis=1)
-    
-    # 원래 Label 보존 (이후 JSON 저장 시 활용)
     orig_y_train = training_df["Label"].values.copy()
     orig_y_test = testing_df["Label"].values.copy()
 
-    # Drop the original Label column.
-    training_df.drop("Label", axis=1, inplace=True)
-    testing_df.drop("Label", axis=1, inplace=True)
+    training_df["Label"] = training_df["Label"].map(LABEL_MAPPING)
+    testing_df["Label"] = testing_df["Label"].map(LABEL_MAPPING)
 
-    # Apply MinMax scaling for each numerical column.
-    for col in train_cols:
-        # Replace infinite values with NaN
-        training_df[col] = training_df[col].replace([np.inf, -np.inf], np.nan)
-        testing_df[col] = testing_df[col].replace([np.inf, -np.inf], np.nan)
-        # Fill NaNs with the median of the column (you can also choose 0 or another strategy)
-        training_df[col].fillna(training_df[col].median(), inplace=True)
-        testing_df[col].fillna(testing_df[col].median(), inplace=True)
-        # Create a new scaler instance for each column.
-        scaler = MinMaxScaler()
+    if training_df["Label"].isnull().any() or testing_df["Label"].isnull().any():
+        raise ValueError("라벨 매핑 중 누락된 라벨이 있습니다! 매핑을 확인하세요.")
+
+    scaler = NORM_METHOD
+    for col in COL_TO_NORM:
+        for df in [training_df, testing_df]:
+            if col in df.columns:
+                df[col] = df[col].replace([np.inf, -np.inf], np.nan)
+                df[col].fillna(df[col].mean(), inplace=True)
         training_df[col] = scaler.fit_transform(training_df[col].values.reshape(-1, 1))
         testing_df[col] = scaler.transform(testing_df[col].values.reshape(-1, 1))
 
-    # Now separate features and labels.
-    x, y = training_df, training_df.pop("Class").values
-    X_train = x.values
-    x_test, y_test = testing_df, testing_df.pop("Class").values
-    X_test = x_test.values
+    for col in COL_TO_ONEHOT:
+        if col in training_df.columns:
+            dummies_train = pd.get_dummies(training_df[col], prefix=col)
+            dummies_test = pd.get_dummies(testing_df[col], prefix=col)
+            training_df = pd.concat([training_df.drop(col, axis=1), dummies_train], axis=1)
+            testing_df = pd.concat([testing_df.drop(col, axis=1), dummies_test], axis=1)
+            training_df, testing_df = training_df.align(testing_df, join='outer', axis=1, fill_value=0)
 
-    # Create binary labels:
-    # We assume that "BENIGN" corresponds to 0 and any other label ("Attack") to 1.
-    y_train = np.ones(len(y), np.int8)
-    y_train[np.where(y == "BENIGN")] = 0
+    if "Source IP" in training_df.columns and "Destination IP" in training_df.columns:
+        for df in [training_df, testing_df]:
+            df['Internal Source IP'] = df['Source IP'].isin(INTERNAL_NETWORK_IPs).astype(int)
+            df['Internal Dest IP'] = df['Destination IP'].isin(INTERNAL_NETWORK_IPs).astype(int)
+            df['Public Facing Source IP'] = df['Source IP'].isin(PUBLIC_FACING_IPs).astype(int)
+            df['Public Facing Dest IP'] = df['Destination IP'].isin(PUBLIC_FACING_IPs).astype(int)
+            df['External Source IP'] = (~df['Source IP'].isin(INTERNAL_NETWORK_IPs + PUBLIC_FACING_IPs)).astype(int)
+            df['External Dest IP'] = (~df['Destination IP'].isin(INTERNAL_NETWORK_IPs + PUBLIC_FACING_IPs)).astype(int)
+        training_df.drop(["Source IP", "Destination IP"], axis=1, inplace=True)
+        testing_df.drop(["Source IP", "Destination IP"], axis=1, inplace=True)
 
-    y_test_binary = np.ones(len(y_test), np.int8)
-    y_test_binary[np.where(y_test == "BENIGN")] = 0
+    # Timestamp 컬럼 제거 (float 변환 방지)
+    for df in [training_df, testing_df]:
+        if "Timestamp" in df.columns:
+            df.drop("Timestamp", axis=1, inplace=True)
+
+    X_train = training_df.drop("Label", axis=1).values
+    y_train_raw = training_df["Label"].values
+    X_test = testing_df.drop("Label", axis=1).values
+    y_test_raw = testing_df["Label"].values
+
+    # NaN 처리 및 타입 강제 변환
+    X_train = np.nan_to_num(X_train).astype(np.float32)
+    X_test = np.nan_to_num(X_test).astype(np.float32)
+
+    y_train = np.array(y_train_raw != False, dtype=np.int8)
+    y_test = np.array(y_test_raw != False, dtype=np.int8)
 
     if benign_only:
-        indices = np.where(y_train == 0)[0]
-        return X_train[indices], y_train[indices], X_test, y_test_binary, orig_y_train[indices], orig_y_test
+        benign_indices = np.where(y_train == 0)[0]
+        return X_train[benign_indices], y_train[benign_indices], X_test, y_test, orig_y_train[benign_indices], orig_y_test
     else:
-        return X_train, y_train, X_test, y_test_binary, orig_y_train, orig_y_test
+        return X_train, y_train, X_test, y_test, orig_y_train, orig_y_test

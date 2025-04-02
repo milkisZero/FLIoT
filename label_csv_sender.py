@@ -10,57 +10,66 @@ import argparse
 from dotenv import load_dotenv
 
 load_dotenv('.env')
+# 전처리 설정 (학습과 동일)
+INTERNAL_NETWORK_IPs = [
+    '192.168.10.50', '192.168.10.51', '192.168.10.19', '192.168.10.17', '192.168.10.16',
+    '192.168.10.12', '192.168.10.9', '192.168.10.5', '192.168.10.8', '192.168.10.14',
+    '192.168.10.15', '192.168.10.25']
 
-def preprocess_data(input_df):
-    """CICIDS 데이터셋을 전처리하는 함수"""
-    # 컬럼명 공백 제거
-    input_df.columns = input_df.columns.str.strip()
-    
-    # 수치형 특성 목록
-    numerical_features = [
-        'ACK Flag Count', 'Active Max', 'Active Min', 'Active Std', 'Average Packet Size',
-        'Avg Bwd Segment Size', 'Avg Fwd Segment Size', 'Bwd Avg Bytes/Bulk', 'Bwd Avg Packets/Bulk',
-        'Bwd Header Length', 'Bwd IAT Max', 'Bwd IAT Mean', 'Bwd IAT Min', 'Bwd IAT Std',
-        'Bwd PSH Flags', 'Bwd Packet Length Mean', 'Bwd Packet Length Min', 'Bwd Packet Length Std',
-        'Bwd Packets/s', 'Bwd URG Flags', 'CWE Flag Count', 'Destination Port', 'Down/Up Ratio',
-        'ECE Flag Count', 'Flow Duration', 'Flow IAT Max', 'Flow IAT Mean', 'Flow IAT Min',
-        'Flow IAT Std', 'Flow Packets/s', 'Fwd Avg Bulk Rate', 'Fwd Avg Packets/Bulk', 'Fwd Header Length',
-        'Fwd Header Length.1', 'Fwd IAT Max', 'Fwd IAT Mean', 'Fwd IAT Min', 'Fwd IAT Std',
-        'Fwd Packet Length Max', 'Fwd Packet Length Mean', 'Fwd Packet Length Min', 'Fwd Packet Length Std',
-        'Fwd URG Flags', 'Idle Max', 'Idle Min', 'Idle Std', 'Init_Win_bytes_backward', 'Max Packet Length',
-        'Min Packet Length', 'PSH Flag Count', 'Packet Length Mean', 'Packet Length Std',
-        'Packet Length Variance', 'RST Flag Count', 'SYN Flag Count', 'Subflow Bwd Bytes',
-        'Subflow Bwd Packets', 'Subflow Fwd Bytes', 'Total Backward Packets', 'Total Fwd Packets',
-        'Total Length of Bwd Packets', 'URG Flag Count', 'act_data_pkt_fwd', 'min_seg_size_forward',
-        'Active Mean', 'Bwd Avg Bulk Rate', 'Bwd IAT Total', 'Bwd Packet Length Max', 'FIN Flag Count',
-        'Flow Bytes/s', 'Fwd Avg Bytes/Bulk', 'Fwd IAT Total', 'Fwd PSH Flags', 'Fwd Packets/s',
-        'Idle Mean', 'Init_Win_bytes_forward', 'Subflow Fwd Packets', 'Total Length of Fwd Packets'
-    ]
-    
-    if "Label" not in input_df.columns:
-        raise ValueError("CSV 파일에 'Label' 컬럼이 존재하지 않습니다.")
-    
-    available_features = [col for col in numerical_features if col in input_df.columns]
-    
-    # 원본 레이블 복원용 변수 저장 (수정 전 그대로 보존)
-    original_labels = input_df["Label"].copy()
-    
-    # 기존 'Label' 컬럼 제거 후, 필요한 전처리 진행 (단, 이진 변환 대신 원본 라벨 유지)
-    # 만약 전처리 목적이 단순 스케일링이면 그대로 진행
-    df = input_df[available_features].copy()
-    
-    # 수치형 특성 정규화
-    for col in available_features:
-        df[col] = df[col].replace([np.inf, -np.inf], np.nan)
-        df[col] = df[col].fillna(df[col].median())
-        scaler = MinMaxScaler()
-        df[col] = scaler.fit_transform(df[col].values.reshape(-1, 1))
-    
-    # 전처리된 데이터와 함께 원본 레이블을 그대로 추가 (원-핫 인코딩은 서버쪽에서 진행)
-    df["Label"] = original_labels
-    
-    # binary_labels 대신 다중 클래스 처리를 위한 방식으로 변경할 수 있음
-    return df, original_labels
+PUBLIC_FACING_IPs = ['205.174.165.68', '205.174.165.66']
+
+COL_TO_ONEHOT = ["Protocol"]
+COL_TO_NORM = [
+    "Destination Port", "Flow Duration", "Total Fwd Packets", "Total Backward Packets",
+    "Total Length of Fwd Packets", "Total Length of Bwd Packets", "Fwd Packet Length Mean",
+    "Fwd Packet Length Std", "Fwd IAT Mean", "Fwd IAT Std", "Flow IAT Max", "Flow IAT Min",
+    "Bwd IAT Mean", "Bwd IAT Std", "Packet Length Mean", "Packet Length Std",
+    "FIN Flag Count", "SYN Flag Count", "RST Flag Count", "PSH Flag Count", "ACK Flag Count",
+    "URG Flag Count", "CWE Flag Count", "ECE Flag Count", "Average Packet Size",
+    "Avg Fwd Segment Size", "Subflow Fwd Packets", "Subflow Fwd Bytes",
+    "Init_Win_bytes_forward", "min_seg_size_forward", "Active Mean", "Active Std",
+    "Active Max", "Active Min"]
+
+COL_FOR_SCORING = ["Label"]
+COL_TO_USE = COL_TO_ONEHOT + COL_TO_NORM + COL_FOR_SCORING
+NORM_METHOD = MinMaxScaler()
+
+def preprocess_data(df):
+    df.columns = df.columns.str.strip()
+    use_cols = [col for col in COL_TO_USE if col in df.columns]
+    ip_cols = [col for col in ["Source IP", "Destination IP"] if col in df.columns]
+    df = df[use_cols + ip_cols]
+    df = df.replace([np.inf, -np.inf], np.nan)
+    df = df.fillna(df.median(numeric_only=True))
+
+    scaler = NORM_METHOD
+    for col in COL_TO_NORM:
+        if col in df.columns:
+            df[col] = scaler.fit_transform(df[col].values.reshape(-1, 1))
+
+    for col in COL_TO_ONEHOT:
+        if col in df.columns:
+            dummies = pd.get_dummies(df[col], prefix=col)
+            df = pd.concat([df.drop(col, axis=1), dummies], axis=1)
+
+    if "Source IP" in df.columns and "Destination IP" in df.columns:
+        df['Internal Source IP'] = df['Source IP'].isin(INTERNAL_NETWORK_IPs).astype(int)
+        df['Internal Dest IP'] = df['Destination IP'].isin(INTERNAL_NETWORK_IPs).astype(int)
+        df['Public Facing Source IP'] = df['Source IP'].isin(PUBLIC_FACING_IPs).astype(int)
+        df['Public Facing Dest IP'] = df['Destination IP'].isin(PUBLIC_FACING_IPs).astype(int)
+        df['External Source IP'] = (~df['Source IP'].isin(INTERNAL_NETWORK_IPs + PUBLIC_FACING_IPs)).astype(int)
+        df['External Dest IP'] = (~df['Destination IP'].isin(INTERNAL_NETWORK_IPs + PUBLIC_FACING_IPs)).astype(int)
+        df.drop(["Source IP", "Destination IP"], axis=1, inplace=True)
+
+    if "Timestamp" in df.columns:
+        df.drop("Timestamp", axis=1, inplace=True)
+
+    # Label 분리 및 전처리 후 float32 변환
+    labels = df["Label"].copy()
+    df.drop("Label", axis=1, inplace=True)
+    df = df.astype(np.float32)
+
+    return df.values, labels.values  # 일치된 반환 형식
 
 def list_csv_files(directory):
     """지정된 디렉토리에 있는 모든 CSV 파일 목록을 반환"""

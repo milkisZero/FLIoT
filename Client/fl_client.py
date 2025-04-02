@@ -54,7 +54,7 @@ from datasetCICIDS import gen_train_valid_data
 import datetime,time
 import socket
 import struct
-from tensorflow.keras.optimizers import RMSprop
+from tensorflow.keras.optimizers import RMSprop, Adam
 import tensorflow as tf
 import resource  # 메모리 측정을 위한 리소스 모듈 임포트
 
@@ -89,7 +89,7 @@ class LocalModel(object):
         self.model_config = model_config
         self.model = model_from_json(model_config['model_json'])
         self.x_train, self.y_train, self.x_test, self.y_test, self.original_y_train, self.original_y_test = data_collected
-
+        self.threshold = None
     def get_weights(self):
         return self.model.get_weights()
 
@@ -99,9 +99,12 @@ class LocalModel(object):
     # return final weights, train loss, train accuracy
     def train_one_round(self):
         start_time = time.time()
-        self.model.compile(loss=keras.losses.mean_squared_error,
-                           optimizer=RMSprop(),
-                           metrics=['accuracy'])
+        optimizer = Adam(learning_rate=0.001)
+        self.model.compile(
+            loss='mean_squared_error',
+            optimizer=optimizer,
+            metrics=['accuracy']
+        )
         self.loss = self.model.fit(
             self.x_train, self.x_train,
             epochs=self.model_config['epoch_per_round'],
@@ -124,25 +127,22 @@ class LocalModel(object):
 
     def evaluate1(self):
         def calculate_losses(x, preds):
-            losses = np.zeros(len(x))
-            for i in range(len(x)):
-                losses[i] = np.mean(np.square(preds[i] - x[i]))
-            return losses
+            return np.mean(np.square(preds - x), axis=1)
 
         # Always compute threshold using the current training set predictions.
         print("Computing threshold from training data predictions...")
         train_preds = self.model.predict(self.x_train, batch_size=16, verbose=1)
         train_losses = calculate_losses(self.x_train, train_preds)
         # Changed threshold percentile from 90 to 99 for better anomaly separation.
-        threshold = np.percentile(train_losses, 99)
-        print("Computed threshold:", threshold)
+        self.threshold = np.percentile(train_losses, 90)
+        print("Computed threshold:",  self.threshold)
 
         testing_set_predictions = self.model.predict(self.x_test, verbose=1)
         test_losses = calculate_losses(self.x_test, testing_set_predictions)
 
         # Generate binary anomaly predictions.
         binary_predictions = np.zeros(len(test_losses))
-        binary_predictions[test_losses > threshold] = 1
+        binary_predictions[test_losses >  self.threshold] = 1
 
         precision = precision_score(self.y_test, binary_predictions)
         recall = recall_score(self.y_test, binary_predictions)
@@ -240,7 +240,6 @@ class FederatedClient(object):
             except Exception as e:
                 if not self.file_end:
                     print("공격자 메시지 수신 중 오류:", e)
-                    break
 
     def recv_exactly_from(self, conn, size):
         """특정 연결(conn)에서 정확히 size 바이트만큼 데이터 수신"""
