@@ -14,9 +14,7 @@ from sklearn.cluster import KMeans
 import numpy as np
 load_dotenv()
 
-def select_representative_benign(df_benign, feature_cols, n_clusters=5, samples_per_cluster=100):
-    from sklearn.cluster import KMeans
-
+def select_representative_benign(df_benign, feature_cols, n_clusters, samples_per_cluster):
     # 문자열 컬럼 제거 (float형만 사용)
     numeric_df = df_benign[feature_cols].select_dtypes(include=[np.number])
     numeric_df = numeric_df.fillna(numeric_df.mean())
@@ -342,8 +340,12 @@ def main():
         feature_cols = [col for col in benign_group.columns if col != 'Label' and col != 'Timestamp']
 
         # k-means를 사용해서 대표 benign 샘플 선택
-        benign_sample = select_representative_benign(benign_group, feature_cols, n_clusters=10, samples_per_cluster=benign_sample_count/10)
-                
+        benign_sample = select_representative_benign(benign_group, feature_cols, n_clusters=10, samples_per_cluster=int(benign_sample_count//10))
+        missing = benign_sample_count - len(benign_sample)
+        if missing > 0:
+            remaining = benign_group.drop(benign_sample.index)
+            filler = remaining.sample(n=missing, random_state=42)
+            benign_sample = pd.concat([benign_sample, filler])        
         # benign_sample = groups["BENIGN"].sample(n=benign_sample_count, random_state=42)
         df_sampled_list.append(benign_sample)
     else:

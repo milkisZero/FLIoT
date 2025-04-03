@@ -27,9 +27,9 @@ from flask_socketio import *
 # tensorflow.keras로 변경
 import tensorflow as tf
 from tensorflow import keras
-from tensorflow.keras.models import Sequential, Model, load_model
+from tensorflow.keras.models import Sequential, Model, load_model 
 from tensorflow.keras.layers import (
-    Input, Dense, Dropout, Flatten, LeakyReLU
+    Input, Dense, Dropout, Flatten, LeakyReLU, BatchNormalization
 )
 from tensorflow.keras.optimizers import Adam
 from tensorflow.keras import backend as K
@@ -147,31 +147,27 @@ class GlobalModel_CICIDS(GlobalModel):
         input_img = Input(shape=(43,))
         
         # Encoder
-        encoded = Dense(256, activation='relu', kernel_initializer='he_uniform')(input_img)
-        encoded = Dropout(0.1)(encoded)
-        
-        encoded = Dense(128, activation='relu')(encoded)
-        encoded = Dropout(0.1)(encoded)
-        
-        encoded = Dense(64, activation='relu')(encoded)
-        encoded = Dropout(0.1)(encoded)
-        
+        x = Dense(64)(input_img)
+        x = BatchNormalization()(x)
+        x = LeakyReLU()(x)
+
+        x = Dense(32)(x)
+        x = BatchNormalization()(x)
+        x = LeakyReLU()(x)
+
         # Bottleneck
-        bottleneck = Dense(32, activation='relu', name='bottleneck')(encoded)
-        
+        bottleneck = Dense(16, activation='relu', name='bottleneck')(x)
+
         # Decoder
-        
-        decoded = Dense(64, activation='relu')(bottleneck)
-        decoded = Dropout(0.1)(decoded)
-        
-        decoded = Dense(128, activation='relu')(decoded)
-        decoded = Dropout(0.1)(decoded)
-        
-        decoded = Dense(256, activation='relu')(decoded)
-        decoded = Dropout(0.1)(decoded)
-        
-        # Output
-        output = Dense(43, activation='sigmoid')(decoded)
+        x = Dense(32)(bottleneck)
+        x = BatchNormalization()(x)
+        x = LeakyReLU()(x)
+
+        x = Dense(64)(x)
+        x = BatchNormalization()(x)
+        x = LeakyReLU()(x)
+
+        output = Dense(43, activation='sigmoid')(x)
         
         # Model
         model = Model(inputs=input_img, outputs=output)

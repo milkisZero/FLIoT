@@ -134,7 +134,7 @@ class LocalModel(object):
         train_preds = self.model.predict(self.x_train, batch_size=16, verbose=1)
         train_losses = calculate_losses(self.x_train, train_preds)
         # Changed threshold percentile from 90 to 99 for better anomaly separation.
-        self.threshold = np.percentile(train_losses, 95)
+        self.threshold = np.percentile(train_losses, 90)
         print("Computed threshold:",  self.threshold)
 
         testing_set_predictions = self.model.predict(self.x_test, verbose=1)
