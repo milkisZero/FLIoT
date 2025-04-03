@@ -9,7 +9,35 @@ from dotenv import load_dotenv
 import json
 import pandas as pd
 from sklearn.utils import resample
+
+from sklearn.cluster import KMeans
+import numpy as np
 load_dotenv()
+
+def select_representative_benign(df_benign, feature_cols, n_clusters=5, samples_per_cluster=100):
+    from sklearn.cluster import KMeans
+
+    # 문자열 컬럼 제거 (float형만 사용)
+    numeric_df = df_benign[feature_cols].select_dtypes(include=[np.number])
+    numeric_df = numeric_df.fillna(numeric_df.mean())
+    numeric_df = numeric_df.replace([np.inf, -np.inf], np.nan)
+    numeric_df = numeric_df.fillna(numeric_df.mean())
+    # KMeans 클러스터링
+    kmeans = KMeans(n_clusters=n_clusters, random_state=42).fit(numeric_df)
+    df_benign = df_benign.copy()
+    df_benign['cluster'] = kmeans.labels_
+
+    # 각 클러스터에서 대표 샘플 추출
+    sampled = []
+    for cluster_id in range(n_clusters):
+        cluster_group = df_benign[df_benign['cluster'] == cluster_id]
+        n_samples = int(samples_per_cluster)
+        if len(cluster_group) < n_samples:
+            sampled.append(cluster_group)
+        else:
+            sampled.append(cluster_group.sample(n=n_samples, random_state=42))
+
+    return pd.concat(sampled).drop(columns=['cluster'])
 
 def partial_shuffle_df(df, intensity, random_state=None):
     """
@@ -300,12 +328,23 @@ def main():
     if "BENIGN" in groups:
         avail_benign = available["BENIGN"]
         if benign_packets < 0:
-            benign_sample_count = int(max_attack_cnt * avail_benign * -1)
+            benign_sample_count = int(max_attack_cnt * benign_packets * -1)
         elif benign_packets is None or benign_packets > avail_benign:
             benign_sample_count = avail_benign
         else:
             benign_sample_count = benign_packets
-        benign_sample = groups["BENIGN"].sample(n=benign_sample_count, random_state=42)
+        
+        # 전처리 이후 BENIGN 그룹
+        benign_group = groups["BENIGN"]
+
+        # 전처리된 컬럼 목록 (Label 제외하고 전처리한 전체 컬럼을 넣어야 함)
+        # 만약 이미 전처리된 상태라면 dummies 포함된 컬럼 전체를 사용
+        feature_cols = [col for col in benign_group.columns if col != 'Label' and col != 'Timestamp']
+
+        # k-means를 사용해서 대표 benign 샘플 선택
+        benign_sample = select_representative_benign(benign_group, feature_cols, n_clusters=10, samples_per_cluster=benign_sample_count/10)
+                
+        # benign_sample = groups["BENIGN"].sample(n=benign_sample_count, random_state=42)
         df_sampled_list.append(benign_sample)
     else:
         print("BENIGN 라벨이 존재하지 않습니다.")
