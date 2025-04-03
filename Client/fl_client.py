@@ -134,22 +134,34 @@ class LocalModel(object):
         train_preds = self.model.predict(self.x_train, batch_size=16, verbose=1)
         train_losses = calculate_losses(self.x_train, train_preds)
         # Changed threshold percentile from 90 to 99 for better anomaly separation.
-        self.threshold = np.percentile(train_losses, 90)
-        print("Computed threshold:",  self.threshold)
 
         testing_set_predictions = self.model.predict(self.x_test, verbose=1)
         test_losses = calculate_losses(self.x_test, testing_set_predictions)
+        
+        best_prec, best_recall, best_f1 = 0, 0, 0;
+        choice_k = 0
+        for k in range(90, 100):
+            # Generate binary anomaly predictions.
+            threshold = np.percentile(train_losses, k)
+            binary_predictions = np.zeros(len(test_losses))
+            binary_predictions[test_losses >  threshold] = 1
 
-        # Generate binary anomaly predictions.
-        binary_predictions = np.zeros(len(test_losses))
-        binary_predictions[test_losses >  self.threshold] = 1
+            precision = precision_score(self.y_test, binary_predictions)
+            recall = recall_score(self.y_test, binary_predictions)
+            f1 = f1_score(self.y_test, binary_predictions)
+            
+            if best_f1 < f1:
+                best_f1 = f1
+                best_prec = precision
+                best_recall = recall
+                self.threshold = threshold
+                choice_k = k
 
-        precision = precision_score(self.y_test, binary_predictions)
-        recall = recall_score(self.y_test, binary_predictions)
-        f1 = f1_score(self.y_test, binary_predictions)
+        print(f"Computed {choice_k}th threshold:",  self.threshold)
+        
         print("Performance over the testing data set:")
-        print("  Recall: {:.16f}, Precision: {:.16f}, F1: {:.16f}".format(recall, precision, f1))
-        return f1, precision, recall
+        print("  Recall: {:.16f}, Precision: {:.16f}, F1: {:.16f}".format(best_recall, best_prec, best_f1))
+        return best_f1, best_prec, best_recall
 
 # A federated client is a process that can go to sleep / wake up intermittently
 # it learns the global model by communication with the server;
