@@ -66,6 +66,7 @@ services:
         ipv4_address: 172.20.0.2
     volumes:
       - ./Server/fl_server.py:/app/fl_server.py
+      - ./Server/config.json:/app/config.json
     depends_on:
       mobius:
         condition: service_healthy
@@ -106,6 +107,7 @@ services:
       - ./Client/CICIDS_Splitted/client1_test.csv:/app/CICIDS_Splitted/client_test.csv
       - ./Client/datasetCICIDS.py:/app/datasetCICIDS.py
       - ./Client/fl_client.py:/app/fl_client.py
+      - ./results/Client1:/app/results
     ports:
       - 4001:4000
     depends_on:
@@ -128,6 +130,7 @@ services:
       - ./Client/CICIDS_Splitted/client2_test.csv:/app/CICIDS_Splitted/client_test.csv
       - ./Client/datasetCICIDS.py:/app/datasetCICIDS.py
       - ./Client/fl_client.py:/app/fl_client.py
+      - ./results/Client2:/app/results
     ports:
       - 4002:4000
     depends_on:

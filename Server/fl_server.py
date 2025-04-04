@@ -144,30 +144,32 @@ class GlobalModel_CICIDS(GlobalModel):
         super(GlobalModel_CICIDS, self).__init__()
 
     def build_model(self):
+        K.clear_session()
+        
         input_img = Input(shape=(43,))
         
         # Encoder
         encoded = Dense(256,kernel_initializer='he_uniform')(input_img)
-        encoded = LeakyReLU()(encoded)
+        encoded = Dropout(0.2)(encoded)
         
-        encoded = Dense(128 )(encoded)
-        encoded = LeakyReLU()(encoded)
+        encoded = Dense(128, activation='relu')(encoded)
+        encoded = Dropout(0.2)(encoded)
         
-        encoded = Dense(64)(encoded)
-        encoded = LeakyReLU()(encoded)
+        encoded = Dense(64, activation='relu')(encoded)
+        encoded = Dropout(0.2)(encoded)
         
         # Bottleneck
         bottleneck = Dense(32, activation='relu', name='bottleneck')(encoded)
         
         # Decoder
-        decoded = Dense(64)(bottleneck)
-        encoded = LeakyReLU()(encoded)
+        decoded = Dense(64, activation='relu')(bottleneck)
+        decoded = Dropout(0.2)(decoded)
         
-        decoded = Dense(128)(decoded)
-        encoded = LeakyReLU()(encoded)
+        decoded = Dense(128, activation='relu')(decoded)
+        decoded = Dropout(0.2)(decoded)
         
-        decoded = Dense(256)(decoded)
-        encoded = LeakyReLU()(encoded)
+        decoded = Dense(256, activation='relu')(decoded)
+        decoded = Dropout(0.2)(decoded)
         
         # Output
         output = Dense(43, activation='sigmoid')(decoded)
@@ -188,7 +190,7 @@ class GlobalModel_CICIDS(GlobalModel):
 class FLServer(object):
     
     MIN_NUM_WORKERS = 2#最少节点数量设置
-    MAx_NUM_ROUNDS = 50#设定联邦循环次数
+    MAx_NUM_ROUNDS = 15#设定联邦循环次数
     NUM_CLIENTS_CONTACTED_PER_ROUND = 2#设置节点数量，作用，多少比例的掉队。
     ROUNDS_BETWEEN_VALIDATIONS = 2
     WINDOW_SIZE = 2

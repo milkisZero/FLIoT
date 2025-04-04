@@ -134,7 +134,7 @@ class LocalModel(object):
         train_preds = self.model.predict(self.x_train, batch_size=16, verbose=1)
         train_losses = calculate_losses(self.x_train, train_preds)
         # Changed threshold percentile from 90 to 99 for better anomaly separation.
-        self.threshold = np.percentile(train_losses, 90)
+        self.threshold = np.percentile(train_losses, 95)
         print("Computed threshold:",  self.threshold)
 
         testing_set_predictions = self.model.predict(self.x_test, verbose=1)
@@ -173,11 +173,23 @@ class FederatedClient(object):
         self.eval_lock = threading.Lock()
         self.socket_lock = threading.Lock()
         
-        # 프로그램 최초 실행 시간으로 폴더 생성 (예: 20231026_123456)
+          # 프로그램 최초 실행 시간으로 폴더 생성 (예: 20231026_123456)
         self.execution_folder = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         if not os.path.exists(self.execution_folder):
             os.makedirs(self.execution_folder)
+        
+        # 최초 실행 시간을 기준으로 JSON 파일 생성
+        device = "gpu" if tf.config.list_physical_devices("GPU") and os.environ.get("CUDA_VISIBLE_DEVICES", "") != "" else "cpu"
+        self.json_file_name = os.path.join("results", device, f"{self.execution_folder}.json")
+        if not os.path.exists(os.path.dirname(self.json_file_name)):
+            os.makedirs(os.path.dirname(self.json_file_name))
+        
+        # JSON 파일 초기화
+        with open(self.json_file_name, "w") as f:
+            json.dump([], f, indent=4)
+        
         print(f"데이터가 저장될 폴더: {self.execution_folder}")
+        print(f"JSON 파일이 생성되었습니다: {self.json_file_name}")
 
         # 지속적인 테스트 평가를 위한 쓰레드 실행
         self.test_interval = 60
@@ -394,38 +406,29 @@ class FederatedClient(object):
     def save_round_time(self, round_number, train_time, peak_memory):
         """
         각 라운드의 학습 시간, 최고 메모리 사용량, 라운드 번호, 그리고 실행 장치(CPU 또는 GPU)를
-        프로그램 최초 실행 시간으로 생성된 폴더 내의 JSON 파일에 저장합니다.
-        파일명은 사용 장치에 따라 "cpu_round_times.json" 또는 "gpu_round_times.json"으로 생성됩니다.
+        최초 실행 시간에 기반한 JSON 파일에 저장합니다.
         """
-        folder = self.execution_folder
-        # 사용 장치 판별: CUDA_VISIBLE_DEVICES가 설정되어 있고, GPU 목록이 존재하면 GPU, 아니라면 CPU
-        device = "gpu" if tf.config.list_physical_devices("GPU") and os.environ.get("CUDA_VISIBLE_DEVICES", "") != "" else "cpu"
-        file_name = os.path.join(folder, f"{device}_round_times.json")
-
-        # 기존 데이터 있으면 불러오기
-        if os.path.exists(file_name):
-            with open(file_name, "r") as f:
-                try:
-                    data = json.load(f)
-                except Exception as e:
-                    print("JSON 파일 로드 오류:", e)
-                    data = []
-        else:
-            data = []
+        # 기존 데이터 불러오기
+        with open(self.json_file_name, "r") as f:
+            try:
+                data = json.load(f)
+            except Exception as e:
+                print("JSON 파일 로드 오류:", e)
+                data = []
 
         # 새 데이터를 추가
         data.append({
             "round_number": round_number,
             "train_time": train_time,
             "peak_memory": peak_memory,
-            "device": device
+            "device": "gpu" if tf.config.list_physical_devices("GPU") and os.environ.get("CUDA_VISIBLE_DEVICES", "") != "" else "cpu"
         })
 
         # 파일에 저장
-        with open(file_name, "w") as f:
+        with open(self.json_file_name, "w") as f:
             json.dump(data, f, indent=4)
-        print(f"Round {round_number} 학습 시간 {train_time:.4f}초, 최고 메모리 사용량 {peak_memory:.2f} MB (장치: {device})가 {file_name} 에 저장되었습니다.")
-
+        print(f"Round {round_number} 학습 시간 {train_time:.4f}초, 최고 메모리 사용량 {peak_memory:.2f} MB가 {self.json_file_name} 에 저장되었습니다.")
+        
     def on_request_update(self, *args):
         req = args[0]
         print("update requested")
