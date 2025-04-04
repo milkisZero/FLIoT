@@ -27,9 +27,9 @@ from flask_socketio import *
 # tensorflow.keras로 변경
 import tensorflow as tf
 from tensorflow import keras
-from tensorflow.keras.models import Sequential, Model, load_model 
+from tensorflow.keras.models import Sequential, Model, load_model
 from tensorflow.keras.layers import (
-    Input, Dense, Dropout, Flatten, LeakyReLU, BatchNormalization
+    Input, Dense, Dropout, Flatten, LeakyReLU
 )
 from tensorflow.keras.optimizers import Adam
 from tensorflow.keras import backend as K
@@ -147,27 +147,30 @@ class GlobalModel_CICIDS(GlobalModel):
         input_img = Input(shape=(43,))
         
         # Encoder
-        x = Dense(64)(input_img)
-        x = BatchNormalization()(x)
-        x = LeakyReLU()(x)
-
-        x = Dense(32)(x)
-        x = BatchNormalization()(x)
-        x = LeakyReLU()(x)
-
+        encoded = Dense(256,kernel_initializer='he_uniform')(input_img)
+        encoded = LeakyReLU()(encoded)
+        
+        encoded = Dense(128 )(encoded)
+        encoded = LeakyReLU()(encoded)
+        
+        encoded = Dense(64)(encoded)
+        encoded = LeakyReLU()(encoded)
+        
         # Bottleneck
-        bottleneck = Dense(16, activation='relu', name='bottleneck')(x)
-
+        bottleneck = Dense(32, activation='relu', name='bottleneck')(encoded)
+        
         # Decoder
-        x = Dense(32)(bottleneck)
-        x = BatchNormalization()(x)
-        x = LeakyReLU()(x)
-
-        x = Dense(64)(x)
-        x = BatchNormalization()(x)
-        x = LeakyReLU()(x)
-
-        output = Dense(43, activation='sigmoid')(x)
+        decoded = Dense(64)(bottleneck)
+        encoded = LeakyReLU()(encoded)
+        
+        decoded = Dense(128)(decoded)
+        encoded = LeakyReLU()(encoded)
+        
+        decoded = Dense(256)(decoded)
+        encoded = LeakyReLU()(encoded)
+        
+        # Output
+        output = Dense(43, activation='sigmoid')(decoded)
         
         # Model
         model = Model(inputs=input_img, outputs=output)
