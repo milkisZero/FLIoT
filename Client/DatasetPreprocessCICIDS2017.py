@@ -223,7 +223,7 @@ def main():
     if not benign_packets_str:
         benign_packets_str = input("사용할 BENIGN PACKET 수를 입력하세요: ")
     try:
-        benign_packets = int(benign_packets_str)
+        benign_packets = float(benign_packets_str)
     except ValueError:
         print("유효한 정수를 입력하세요. 전체 BENIGN 데이터를 사용합니다.")
         benign_packets = None  # 이후 실제 available 값 활용
@@ -328,9 +328,9 @@ def main():
         if benign_packets < 0:
             benign_sample_count = int(max_attack_cnt * benign_packets * -1)
         elif benign_packets is None or benign_packets > avail_benign:
-            benign_sample_count = avail_benign
+            benign_sample_count = int(avail_benign)
         else:
-            benign_sample_count = benign_packets
+            benign_sample_count = int(benign_packets)
         
         # 전처리 이후 BENIGN 그룹
         benign_group = groups["BENIGN"]

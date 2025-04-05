@@ -149,7 +149,8 @@ class LocalModel(object):
         f1 = f1_score(self.y_test, binary_predictions)
         print("Performance over the testing data set:")
         print("  Recall: {:.16f}, Precision: {:.16f}, F1: {:.16f}".format(recall, precision, f1))
-        return f1, precision, recall
+        return f1, precision, recall 
+
 
 # A federated client is a process that can go to sleep / wake up intermittently
 # it learns the global model by communication with the server;
@@ -252,6 +253,13 @@ class FederatedClient(object):
             except Exception as e:
                 if not self.file_end:
                     print("공격자 메시지 수신 중 오류:", e)
+                    self.classification_stats = {
+                        'nomaly_correct_predictions': 0, 
+                        'anomaly_correct_predictions': 0,
+                        'nomaly_incorrect_predictions': 0,
+                        'anomaly_incorrect_predictions': 0,
+                        'label_stats': {}
+                    }
 
     def recv_exactly_from(self, conn, size):
         """특정 연결(conn)에서 정확히 size 바이트만큼 데이터 수신"""
@@ -674,6 +682,13 @@ class FederatedClient(object):
             print("[파일 종료 메시지 수신 및 처리 완료]")
         except Exception as e:
             print("파일 종료 처리 중 오류 발생:", e)
+        self.classification_stats = {
+                    'nomaly_correct_predictions': 0, 
+                    'anomaly_correct_predictions': 0,
+                    'nomaly_incorrect_predictions': 0,
+                    'anomaly_incorrect_predictions': 0,
+                    'label_stats': {}
+                }
 
 if __name__ == "__main__":
     time_start = time.time()

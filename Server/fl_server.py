@@ -149,22 +149,22 @@ class GlobalModel_CICIDS(GlobalModel):
         input_img = Input(shape=(43,))
         
         # Encoder
-        encoded = Dense(256,kernel_initializer='he_uniform')(input_img)
+        encoded = Dense(128,kernel_initializer='he_uniform')(input_img)
         encoded = Dropout(0.2)(encoded)
-        
-        encoded = Dense(128, activation='relu')(encoded)
-        encoded = Dropout(0.2)(encoded)
-        
+
+        # encoded = Dense(128, activation='relu')(encoded)
+        # encoded = Dropout(0.2)(encoded)
+ 
         encoded = Dense(64, activation='relu')(encoded)
         encoded = Dropout(0.2)(encoded)
-        
+         
         # Bottleneck
         bottleneck = Dense(32, activation='relu', name='bottleneck')(encoded)
         
         # Decoder
         decoded = Dense(64, activation='relu')(bottleneck)
         decoded = Dropout(0.2)(decoded)
-        
+
         decoded = Dense(128, activation='relu')(decoded)
         decoded = Dropout(0.2)(decoded)
         
